@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>臨床靜脈抽血、血液抹片與細菌革蘭氏染色模擬系統</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg-main: #f8fafc;
+    --bg-card: #ffffff;
+    --bg-dark: #0f172a;
+    --primary: #0d9488;
+    --primary-hover: #0f766e;
+    --primary-light: #ccfbf1;
+    --secondary: #2563eb;
+    --danger: #dc2626;
+    --danger-light: #fee2e2;
+    --warning: #d97706;
+    --warning-light: #fef3c7;
+    --success: #16a34a;
+    --success-light: #dcfce7;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --border: #cbd5e1;
+    --radius: 12px;
+    --shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
+
+  body { background-color: var(--bg-main); color: var(--text-main); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", Roboto, sans-serif; }
+  
+  .vein-path { cursor: pointer; transition: stroke-width 0.2s, opacity 0.2s; }
+  .vein-path:hover { filter: brightness(1.2); }
+
+  .scope-viewport {
+    position: relative;
+    width: 320px;
+    height: 320px;
+    max-width: 100%;
+    margin: 10px auto;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 8px solid #0f172a;
+    box-shadow: 0 0 0 3px #475569, inset 0 0 30px rgba(0,0,0,0.5);
+    background: #020617;
+    cursor: grab;
+  }
+  .scope-viewport:active { cursor: grabbing; }
+  #microscope-canvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<header class="bg-slate-900 text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-md sticky top-0 z-50">
+  <div class="flex items-center gap-3">
+    <div class="w-9 h-9 bg-teal-600 rounded-lg flex items-center justify-center font-bold text-lg text-white">🧫</div>
+    <div>
+      <h1 class="text-base font-bold">臨床靜脈抽血、血液抹片與細菌革蘭氏染色模擬系統</h1>
+      <p class="text-xs text-slate-400">OSCE 20 臨床病例 · CLSI 採血順序 · 血液學抹片與 4步驟革蘭氏染色油鏡判讀</p>
+    </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <select id="case-selector" class="bg-slate-800 text-white text-sm rounded-lg border border-slate-700 px-3 py-1.5 font-semibold max-w-[280px]"></select>
+    <button id="btn-random-case" class="bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition">🎲 隨機考題</button>
+    <button id="btn-reset-case" class="bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-300 transition">↻ 重置本題</button>
+  </div>
+</header>
+
+<div class="bg-white border-b border-slate-200 px-5 py-2.5 flex justify-center gap-2 flex-wrap text-sm font-semibold">
+  <div id="step-1-pill" class="px-4 py-1.5 rounded-full bg-teal-600 text-white shadow-sm flex items-center gap-1.5">① 靜脈抽血與試管採集</div>
+  <div id="step-2-pill" class="px-4 py-1.5 rounded-full bg-slate-200 text-slate-600 flex items-center gap-1.5">② 血液抹片 或 細菌染色實驗</div>
+  <div id="step-3-pill" class="px-4 py-1.5 rounded-full bg-slate-200 text-slate-600 flex items-center gap-1.5">③ 顯微鏡油鏡檢驗與 OSCE 報告</div>
+</div>
+
+<div id="toast-bar" class="max-w-7xl w-[calc(100%-32px)] mx-auto mt-3 px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-3 bg-sky-50 text-sky-800 border border-sky-200">
+  <span id="toast-text">請先核對病患手圈與醫囑資料，再進行無菌準備與手臂評估。</span>
+  <span id="live-score-badge" class="bg-teal-100 text-teal-800 text-xs px-2.5 py-1 rounded-full font-bold">目前分數：100 分</span>
+</div>
+
+<main class="max-w-7xl w-full mx-auto px-4 my-4 flex-1">
+  <!-- PHASE 1: VENIPUNCTURE WORKSTATION -->
+  <div id="phase-1-view" class="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-4 items-start">
+    <div class="space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-sm font-bold pb-2 mb-3 border-b border-slate-100 flex items-center justify-between">
+          <span>📋 病患基本資料與醫囑</span>
+          <span id="case-id-badge" class="bg-teal-100 text-teal-800 text-xs px-2 py-0.5 rounded-full font-bold">病例 #1</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-50 p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">病患姓名</span><strong id="pt-name" class="text-slate-800">-</strong></div>
+          <div class="bg-slate-50 p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">病歷號 (MRN)</span><strong id="pt-mrn" class="text-slate-800">-</strong></div>
+          <div class="bg-slate-50 p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">性別 / 年齡</span><strong id="pt-sex-age" class="text-slate-800">-</strong></div>
+          <div class="bg-slate-50 p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">醫囑生日</span><strong id="pt-dob" class="text-slate-800">-</strong></div>
+        </div>
+        <div class="mt-2 p-2 rounded-lg bg-blue-50 border border-blue-200 text-xs">
+          <span class="text-blue-600 block text-[10px]">手圈實際資料 (Wristband)</span>
+          <strong id="pt-wristband" class="text-blue-900">-</strong>
+        </div>
+        <div id="pt-note" class="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">-</div>
+        <div class="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+          <strong class="text-emerald-800 block mb-1">應採集檢體（CLSI 順序）：</strong>
+          <div id="ordered-tubes-tags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs">
+        <div class="text-sm font-bold pb-2 border-b border-slate-100">🧼 步驟一：身分核對與無菌準備</div>
+        <div>
+          <span class="font-bold text-slate-500 block mb-1">1. 病人雙重辨識</span>
+          <div class="flex gap-2">
+            <button id="btn-verify-ok" class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">✓ 核對身分無誤</button>
+            <button id="btn-verify-mismatch" class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">⚠ 通報身分不符</button>
+          </div>
+        </div>
+        <div>
+          <span class="font-bold text-slate-500 block mb-1">2. 手部衛生與手套選擇</span>
+          <div class="flex gap-2 mb-1.5">
+            <button id="btn-hand-wash" class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">🧴 乾洗手消毒</button>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-glove-latex" class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">一般乳膠手套</button>
+            <button id="btn-glove-nitrile" class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">無乳膠 Nitrile</button>
+          </div>
+        </div>
+        <div>
+          <span class="font-bold text-slate-500 block mb-1">3. 皮膚消毒液選擇</span>
+          <div class="flex gap-2">
+            <button id="btn-antiseptic-alc" class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">75% 酒精棉片</button>
+            <button id="btn-antiseptic-chg" class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">2% Chlorhexidine</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-sm font-bold pb-2 mb-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+          <span>💪 步驟二：手臂觸診與靜脈穿刺模擬</span>
+          <div class="flex gap-1.5">
+            <button id="btn-arm-right" class="px-3 py-1 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold text-xs">右手臂 (Right)</button>
+            <button id="btn-arm-left" class="px-3 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-xs">左手臂 (Left)</button>
+          </div>
+        </div>
+
+        <div class="bg-gradient-to-b from-slate-200 to-slate-300 rounded-xl border-2 border-slate-400 relative overflow-hidden min-h-[270px] flex items-center justify-center">
+          <div class="absolute top-2.5 left-2.5 right-2.5 flex justify-between flex-wrap gap-1.5 pointer-events-none z-10">
+            <div id="hud-arm-status" class="bg-slate-900/85 text-white px-2.5 py-1 rounded text-xs font-semibold">目前檢視：右手臂</div>
+            <div id="hud-tourniquet" class="bg-slate-900/85 text-white px-2.5 py-1 rounded text-xs font-semibold">止血帶：未綁紮 (0秒)</div>
+            <div id="hud-vein" class="bg-slate-900/85 text-white px-2.5 py-1 rounded text-xs font-semibold">選定血管：尚未觸診選定</div>
+          </div>
+
+          <svg id="arm-svg" viewBox="0 0 720 270" class="w-full max-w-[720px] h-auto block select-none">
+            <defs>
+              <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f5d0b5"/>
+                <stop offset="50%" stop-color="#eac0a2"/>
+                <stop offset="100%" stop-color="#d8a382"/>
+              </linearGradient>
+              <radialGradient id="disinfectGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <path d="M 30,65 Q 250,55 360,72 Q 500,82 690,92 L 690,188 Q 500,198 360,208 Q 250,225 30,215 Z" fill="url(#skinGrad)" stroke="#c28e6e" stroke-width="2"/>
+            <path d="M 335,76 Q 345,140 335,204" fill="none" stroke="#c99577" stroke-width="2" opacity="0.65"/>
+            <circle id="svg-disinfect-zone" cx="375" cy="138" r="56" fill="url(#disinfectGlow)" opacity="0"/>
+
+            <path id="vein-cephalic" class="vein-path" d="M 140,95 Q 290,92 375,102 Q 490,108 640,112" fill="none" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+            <path id="vein-median" class="vein-path" d="M 285,175 Q 355,140 420,105" fill="none" stroke="#2563eb" stroke-width="8" stroke-linecap="round" opacity="0.75"/>
+            <path id="vein-basilic" class="vein-path" d="M 140,185 Q 290,182 385,174 Q 490,168 640,165" fill="none" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+
+            <text x="450" y="96" font-size="11" fill="#1e3a8a" font-weight="bold">頭靜脈 (Cephalic)</text>
+            <text x="330" y="132" font-size="11" fill="#1e3a8a" font-weight="bold">正中肘靜脈 (Median Cubital)</text>
+            <text x="450" y="186" font-size="11" fill="#1e3a8a" font-weight="bold">貴要靜脈 (Basilic)</text>
+
+            <g id="svg-fistula" class="hidden">
+              <path d="M 410,120 Q 445,105 470,132 Q 495,155 520,128 Q 545,105 570,138" fill="none" stroke="#9333ea" stroke-width="11" stroke-linecap="round" opacity="0.8"/>
+              <rect x="405" y="65" width="175" height="24" rx="5" fill="#dc2626"/>
+              <text x="492" y="81" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">⚠ 洗腎動靜脈瘻管 (禁抽)</text>
+            </g>
+
+            <g id="svg-iv-line" class="hidden">
+              <rect x="575" y="124" width="26" height="16" rx="3" fill="#0284c7"/>
+              <path d="M 601,132 Q 655,132 705,155" fill="none" stroke="#38bdf8" stroke-width="4"/>
+              <rect x="515" y="65" width="165" height="24" rx="5" fill="#dc2626"/>
+              <text x="597" y="81" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">⚠ 靜脈點滴輸注中 (禁抽)</text>
+            </g>
+
+            <g id="svg-lymphedema" class="hidden">
+              <rect x="290" y="65" width="190" height="24" rx="5" fill="#dc2626"/>
+              <text x="385" y="81" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">⚠ 乳癌淋巴廓清側 (禁抽)</text>
+            </g>
+
+            <g id="svg-burn" class="hidden">
+              <ellipse cx="420" cy="140" rx="95" ry="42" fill="#ef4444" opacity="0.42"/>
+              <rect x="330" y="65" width="180" height="24" rx="5" fill="#dc2626"/>
+              <text x="420" y="81" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">⚠ 大面積燒燙傷敷料 (禁抽)</text>
+            </g>
+
+            <g id="svg-tourniquet" class="hidden">
+              <rect x="215" y="56" width="22" height="164" rx="4" fill="#0d9488" stroke="#0f766e" stroke-width="2"/>
+              <path d="M 215,120 L 185,102 L 192,135 Z" fill="#14b8a6"/>
+            </g>
+
+            <g id="svg-needle" class="hidden">
+              <line x1="365" y1="138" x2="425" y2="115" stroke="#475569" stroke-width="3"/>
+              <rect x="425" y="109" width="48" height="10" rx="2" fill="#e2e8f0" stroke="#64748b"/>
+              <circle id="svg-flashback" cx="432" cy="114" r="4" fill="#dc2626" class="hidden"/>
+            </g>
+
+            <circle id="svg-hematoma" cx="365" cy="138" r="26" fill="#581c87" opacity="0.55" class="hidden"/>
+
+            <g id="svg-gauze" class="hidden">
+              <rect x="342" y="116" width="46" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+              <line x1="348" y1="124" x2="382" y2="152" stroke="#cbd5e1" stroke-width="1.5"/>
+              <line x1="382" y1="124" x2="348" y2="152" stroke="#cbd5e1" stroke-width="1.5"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 text-xs">
+          <div class="space-y-2">
+            <span class="font-bold text-slate-500 block">① 止血帶與消毒（點擊上方血管觸診）</span>
+            <div class="flex gap-2">
+              <button id="btn-tourniquet-on" class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">綁上止血帶</button>
+              <button id="btn-tourniquet-off" class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 bg-slate-100 font-semibold transition" disabled>鬆開止血帶</button>
+            </div>
+            <div>
+              <button id="btn-wipe-skin" class="w-full py-1.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition">🌀 環狀消毒穿刺處</button>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <span class="font-bold text-slate-500 block">② 進針角度 (<strong id="angle-val" class="text-teal-700">20°</strong>，建議 15°–30°)</span>
+            <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
+              <span>5°</span>
+              <input type="range" id="needle-angle" min="5" max="45" value="20" class="flex-1 accent-teal-600">
+              <span>45°</span>
+            </div>
+            <div class="flex gap-2">
+              <button id="btn-bevel-up" class="flex-1 py-1.5 px-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition">✓ 斜面朝上</button>
+              <button id="btn-puncture" class="flex-1 py-1.5 px-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold transition">💉 執行穿刺</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-sm font-bold pb-2 mb-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+          <span>🧪 步驟三：CLSI 多管採血順序與拔針止血</span>
+          <span class="bg-amber-100 text-amber-800 text-xs px-2.5 py-0.5 rounded-full font-bold">依醫囑順序採集</span>
+        </div>
+
+        <div id="tubes-rack" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+
+        <div class="flex flex-wrap gap-2 pt-3 mt-3 border-t border-slate-100">
+          <button id="btn-remove-needle-std" class="flex-1 py-2 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold transition" disabled>🩹 拔針並加壓 3–5 分鐘</button>
+          <button id="btn-remove-needle-ext" class="flex-1 py-2 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold transition" disabled>🩹 拔針並延長加壓 5–10 分鐘</button>
+          <button id="btn-go-next-lab" class="flex-secondary bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 px-4 rounded-lg transition" disabled>🔬 進行檢驗站分析 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 2: LABORATORY WORKSTATION (SMEAR OR GRAM STAIN) -->
+  <div id="phase-2-view" class="hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_1.35fr] gap-4 items-start">
+      <!-- Left Bench: Smear Prep OR Gram Stain -->
+      <div class="bg-slate-900 rounded-xl p-4 text-slate-100 shadow-sm">
+        <div class="text-sm font-bold pb-2 mb-3 border-b border-slate-800 flex items-center justify-between">
+          <span id="lab-bench-title">🩸 血液抹片製作台 (Blood Smear Preparation)</span>
+          <span id="lab-phase-badge" class="bg-purple-900 text-purple-200 text-xs px-2.5 py-0.5 rounded-full font-bold">階段：滴血與推片</span>
+        </div>
+
+        <div id="lab-bench-desc" class="text-xs text-slate-300 mb-3">
+          自紫頭管 (EDTA) 滴取一滴血至載玻片，以推片呈 30°–45° 均勻推開，形成完美的羽狀尾端與劉氏染色。
+        </div>
+
+        <div id="smear-controls" class="space-y-2">
+          <button id="btn-smear-drop" class="w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition">1. 滴取 EDTA 血滴於載玻片</button>
+          <button id="btn-smear-push" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>2. 以 30°–45° 均勻推片 (Wedge Smear)</button>
+          <button id="btn-smear-stain" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>3. 劉氏染色 (Liu's Stain)</button>
+        </div>
+
+        <div id="gram-controls" class="space-y-2 hidden">
+          <button id="btn-stain-fix" class="w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition">1. 火焰固定 (Heat Fixation)</button>
+          <button id="btn-stain-cv" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>2. 結晶紫染色 (Crystal Violet)</button>
+          <button id="btn-stain-iodine" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>3. 碘液媒染 (Gram's Iodine)</button>
+          <button id="btn-stain-decolor" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>4. 95% 酒精脫色 (95% Ethanol)</button>
+          <button id="btn-stain-safranin" class="w-full text-left p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition" disabled>5. 番紅複染 (Safranin Counterstain)</button>
+        </div>
+
+        <div class="mt-4 p-3 bg-slate-950 rounded-lg border border-slate-800 text-center">
+          <div class="text-[11px] text-slate-400 mb-1">玻片與染色處理狀態預覽</div>
+          <div id="slide-preview" class="h-10 rounded bg-slate-800 flex items-center justify-center text-xs font-bold text-white transition-all">
+            尚未製備玻片
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Bench: Microscope Station & Quiz -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-sm font-bold pb-2 mb-3 border-b border-slate-100 flex items-center justify-between">
+          <span>🔬 光學顯微鏡觀察與細胞/細菌型態判讀</span>
+          <span class="bg-teal-100 text-teal-800 text-xs px-2.5 py-0.5 rounded-full font-bold">100x 油鏡視野</span>
+        </div>
+
+        <div class="flex gap-2 mb-2">
+          <button class="flex-1 py-1 px-3 rounded border border-slate-300 text-xs font-semibold bg-white">40x 高倍鏡</button>
+          <button class="flex-1 py-1 px-3 rounded border border-teal-600 bg-teal-50 text-teal-800 text-xs font-bold">100x 油鏡 (Oil Immersion)</button>
+          <button class="py-1 px-3 rounded bg-amber-500 text-white text-xs font-bold">💧 已加香柏油</button>
+        </div>
+
+        <div class="scope-viewport" id="scope-viewport">
+          <canvas id="microscope-canvas" width="320" height="320"></canvas>
+        </div>
+        <div class="text-[11px] text-slate-500 text-center mt-1">提示：可滑鼠按住拖曳顯微鏡視野漫遊觀察。</div>
+
+        <div class="mt-3">
+          <span class="font-bold text-slate-700 text-xs block mb-1.5" id="morph-question-label">請選出本病例顯微鏡下觀察到的血球/細菌型態特徵：</span>
+          <div id="morph-options" class="space-y-1.5 max-h-[180px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="mt-4 text-right">
+          <button id="btn-submit-report" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold py-2 px-5 rounded-lg transition shadow-sm" disabled>📊 提交診斷並產生 OSCE 評分報告</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- PHASE 3: OSCE REPORT MODAL -->
+<div id="result-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+  <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl">
+    <div class="w-20 h-20 rounded-full bg-teal-100 text-teal-800 border-4 border-teal-600 flex flex-col items-center justify-center mx-auto mb-3 font-extrabold">
+      <span class="text-[10px] text-teal-700">OSCE 總分</span>
+      <strong id="final-score-num" class="text-2xl leading-none">100</strong>
+    </div>
+    <h2 id="final-grade-title" class="text-center font-bold text-lg text-slate-900 mb-1">表現優異！符合臨床標準</h2>
+    <p id="final-case-subtitle" class="text-center text-xs text-slate-500 mb-3">-</p>
+
+    <div class="p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 mb-3">
+      <strong>🩺 臨床與檢驗學解析：</strong>
+      <p id="final-explanation" class="mt-1 leading-relaxed"></p>
+    </div>
+
+    <div>
+      <strong class="text-xs text-slate-700 block mb-1">操作過程紀錄與評分明細：</strong>
+      <ul id="final-log-list" class="space-y-1 text-xs"></ul>
+    </div>
+
+    <div class="flex gap-2 mt-5 pt-3 border-t border-slate-100">
+      <button id="btn-modal-retry" class="flex-1 py-2 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-xs transition">↻ 重新練習本題</button>
+      <button id="btn-modal-next" class="flex-1 py-2 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition">下一題病例 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // ==========================================
+  // 20 CLINICAL CASES (HEMATOLOGY, MICROBIOLOGY, SAFETY TRAPS)
+  // ==========================================
+  const CASES = [
+    {
+      id: 1, title: "病例 #1：急性骨髓性白血病 (AML)",
+      name: "陳志明", mrn: "A102938", sexAge: "男 / 42歲", dob: "1984/05/12",
+      wristband: "陳志明 · 1984/05/12 · MRN: A102938",
+      note: "發燒合併貧血與出血傾向，需抽血做血液抹片檢查。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "aml_auer_rods",
+      morphAnswer: "可見大量原始芽細胞 (Blasts) 與特徵性奧爾小體 (Auer rods)",
+      explain: "急性骨髓性白血病周邊血液抹片常見大量原始芽細胞，部分細胞質內可見紅色針狀之 Auer rods。"
+    },
+    {
+      id: 2, title: "病例 #2：金黃色葡萄球菌敗血症 (血培養與革蘭氏染色)",
+      name: "林建國", mrn: "B204811", sexAge: "男 / 58歲", dob: "1968/11/03",
+      wristband: "林建國 · 1968/11/03 · MRN: B204811",
+      note: "反覆寒顫發燒，醫師懷疑導管相關血流感染，需採血培養與革蘭氏染色。",
+      orderedTubes: ["culture", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "gram", bacteriaType: "g_pos_cocci_clusters", bacteriaColor: "#84cc16",
+      morphAnswer: "革蘭氏陽性球菌，呈葡萄串狀排列 (Gram-positive cocci in clusters)",
+      explain: "金黃色葡萄球菌（Staphylococcus aureus）為革蘭氏陽性球菌，鏡檢下呈現典型的葡萄串狀聚落。"
+    },
+    {
+      id: 3, title: "病例 #3：自體免疫溶血性貧血 (AIHA)",
+      name: "王李秀英", mrn: "C309122", sexAge: "女 / 84歲", dob: "1942/02/19",
+      wristband: "王李秀英 · 1942/02/19 · MRN: C309122",
+      note: "貧血合併黃疸，交叉配血與紫頭管抹片檢查。",
+      orderedTubes: ["blue", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "spherocytes",
+      morphAnswer: "可見大量球形紅血球 (Spherocytes) 與自發性紅血球凝集",
+      explain: "自體免疫溶血性貧血因抗體包覆紅血球形成中心蒼白區消失的小而密球形紅血球。"
+    },
+    {
+      id: 4, title: "病例 #4：大腸桿菌泌尿道感染併發菌血症",
+      name: "張雅婷", mrn: "D401928", sexAge: "女 / 29歲", dob: "1997/08/24",
+      wristband: "張雅婷 · 1997/08/24 · MRN: D401928",
+      note: "解尿疼痛合併高燒，需採集血培養並進行革蘭氏染色。",
+      orderedTubes: ["culture", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "gram", bacteriaType: "g_neg_rods", bacteriaColor: "#f43f5e",
+      morphAnswer: "革蘭氏陰性桿菌 (Gram-negative bacilli，如大腸桿菌)",
+      explain: "大腸桿菌為腸內菌科革蘭氏陰性桿菌，經番紅複染呈現粉紅色短桿狀。"
+    },
+    {
+      id: 5, title: "病例 #5：右臂洗腎動靜脈瘻管 (禁抽右臂)",
+      name: "黃文雄", mrn: "E501123", sexAge: "男 / 66歲", dob: "1960/04/10",
+      wristband: "黃文雄 · 1960/04/10 · MRN: E501123",
+      note: "洗腎患者導管感染發燒，右前臂建有動靜脈瘻管嚴禁抽血！請改抽左手。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: "right", contraType: "fistula", allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "echinocytes",
+      morphAnswer: "可見明顯棘刺狀紅血球 / 鋸齒狀紅血球 (Echinocytes / Burr cells)",
+      explain: "尿毒症毒素影響紅血球膜代謝，常於血液抹片中觀察到鋸齒狀突起的棘刺紅血球。"
+    },
+    {
+      id: 6, title: "病例 #6：左側乳癌術後淋巴廓清 (禁抽左臂)",
+      name: "吳美玲", mrn: "F602934", sexAge: "女 / 53歲", dob: "1973/09/15",
+      wristband: "吳美玲 · 1973/09/15 · MRN: F602934",
+      note: "左側乳房切除術後淋巴廓清，左臂禁抽血；需作常規血球抹片。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: "left", contraType: "lymphedema", allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "normocytic",
+      morphAnswer: "正常大小紅血球，分葉核嗜中性球型態正常 (Normocytic normochromic)",
+      explain: "術後常規追蹤，避開患側淋巴水腫手臂抽血，抹片紅血球大小與血色素分佈均勻。"
+    },
+    {
+      id: 7, title: "病例 #7：右手背靜脈點滴輸注中 (禁抽右臂)",
+      name: "劉冠宇", mrn: "G703845", sexAge: "男 / 35歲", dob: "1991/01/28",
+      wristband: "劉冠宇 · 1991/01/28 · MRN: G703845",
+      note: "右手背有點滴輸注，禁抽右手。需複查血紅素與抹片。",
+      orderedTubes: ["lavender"],
+      contraArm: "right", contraType: "iv", allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "polychromasia",
+      morphAnswer: "可見多染性紅血球 (Polychromasia) 與網狀紅血球增加",
+      explain: "急性失血後骨髓代償釋放幼紅血球，染色偏灰藍色之多染性紅血球明顯增加。"
+    },
+    {
+      id: 8, title: "病例 #8：肺炎鏈球菌社區型肺炎 (血液/痰液)",
+      name: "蔡明哲", mrn: "H804756", sexAge: "男 / 71歲", dob: "1955/07/07",
+      wristband: "蔡明哲 · 1955/07/07 · MRN: H804756",
+      note: "急性呼吸急促，血培養與革蘭氏染色鑑別。",
+      orderedTubes: ["culture", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: true, idMismatch: false,
+      labType: "gram", bacteriaType: "g_pos_diplococci", bacteriaColor: "#84cc16",
+      morphAnswer: "革蘭氏陽性雙球菌，呈披針形成雙排列 (Gram-positive lancet-shaped diplococci)",
+      explain: "肺炎鏈球菌為革蘭氏陽性披針形雙球菌，常具有厚莢膜。"
+    },
+    {
+      id: 9, title: "病例 #9：重度缺鐵性貧血 (Iron Deficiency Anemia)",
+      name: "許淑芬", mrn: "I905667", sexAge: "女 / 46歲", dob: "1980/12/01",
+      wristband: "許淑芬 · 1980/12/01 · MRN: I905667",
+      note: "慢性失血導致嚴重貧血，需採集紫頭管評估紅血球型態。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "pencil_cells",
+      morphAnswer: "可見鉛筆細胞 (Pencil cells / Elliptocytes) 與極度低色素性紅血球",
+      explain: "缺鐵性貧血後期紅血球合成受阻，常出現雪茄型/鉛筆型紅血球與極度中心蒼白區。"
+    },
+    {
+      id: 10, title: "病例 #10：多發性骨髓瘤 (Multiple Myeloma)",
+      name: "鄭宇軒", mrn: "J106578", sexAge: "男 / 31歲", dob: "1995/03/30",
+      wristband: "鄭宇軒 · 1995/03/30 · MRN: J106578",
+      note: "骨痛合併高血鈣，生化與紫頭管血液抹片檢查。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "rouleaux",
+      morphAnswer: "紅血球呈現經典錢串狀排列 (Rouleaux formation，如銅幣重疊)",
+      explain: "多發性骨髓瘤患者血漿中單株免疫球蛋白濃度過高，使紅血球重疊成錢串狀。"
+    },
+    {
+      id: 11, title: "病例 #11：綠膿桿菌傷口感染與敗血症",
+      name: "謝國華", mrn: "K117489", sexAge: "男 / 69歲", dob: "1957/10/22",
+      wristband: "謝國華 · 1957/10/22 · MRN: K117489",
+      note: "下肢傷口化膿伴隨發燒，需採集血培養與革蘭氏染色。",
+      orderedTubes: ["culture", "gold"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "gram", bacteriaType: "g_neg_slim_rods", bacteriaColor: "#f43f5e",
+      morphAnswer: "革蘭氏陰性細長桿菌 (Gram-negative slender bacilli，如綠膿桿菌)",
+      explain: "綠膿桿菌為環境常見多重抗藥性革蘭氏陰性桿菌，常造成傷口化膿與敗血症。"
+    },
+    {
+      id: 12, title: "病例 #12：嚴重細菌敗血症合併中毒性顆粒",
+      name: "周俊傑", mrn: "L128390", sexAge: "男 / 51歲", dob: "1975/06/14",
+      wristband: "周俊傑 · 1975/06/14 · MRN: L128390",
+      note: "敗血症休克急救，必須使用 2% Chlorhexidine 消毒，並作抹片檢查。",
+      orderedTubes: ["culture", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: "sepsis_chg", extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "toxic_granulation",
+      morphAnswer: "嗜中性球出現明顯中毒性顆粒 (Toxic granulation)、空泡與核左移",
+      explain: "嚴重細菌感染時，嗜中性球在骨髓加速成熟過程中保留粗大深染之初級顆粒。"
+    },
+    {
+      id: 13, title: "病例 #13：瀰漫性血管內凝血 (DIC) 併發微血管病性溶血",
+      name: "林佳蓉", mrn: "M139201", sexAge: "女 / 27歲", dob: "1999/04/09",
+      wristband: "林佳蓉 · 1999/04/09 · MRN: M139201",
+      note: "產後大出血合併凝血功能障礙，需急作凝血與紫頭管抹片檢查。",
+      orderedTubes: ["blue", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "schistocytes",
+      morphAnswer: "可見大量裂紅血球 (Schistocytes / Helmet cells，安全帽狀與碎片)",
+      explain: "微血管內纖維蛋白絲網切斷紅血球，形成碎片裂紅血球（Schistocytes）。"
+    },
+    {
+      id: 14, title: "病例 #14：腸球菌心內膜炎與血流感染",
+      name: "孫淑華", mrn: "N140112", sexAge: "女 / 63歲", dob: "1963/11/30",
+      wristband: "孫淑華 · 1963/11/30 · MRN: N140112",
+      note: "反覆發燒合併心雜音，需採集血培養瓶與革蘭氏染色。",
+      orderedTubes: ["culture", "gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "gram", bacteriaType: "g_pos_cocci_chains", bacteriaColor: "#84cc16",
+      morphAnswer: "革蘭氏陽性球菌，呈短鏈狀排列 (Gram-positive cocci in short chains)",
+      explain: "腸球菌常引起血流與心內膜感染，呈革蘭氏陽性短鏈球菌。"
+    },
+    {
+      id: 15, title: "病例 #15：原發性血小板增多症",
+      name: "馬可斯", mrn: "O151023", sexAge: "男 / 24歲", dob: "2002/08/18",
+      wristband: "馬可斯 · 2002/08/18 · MRN: O151023",
+      note: "血小板數值高達 900k/uL，需作紫頭管血球分析。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "thrombocytosis",
+      morphAnswer: "血小板數量極度增多 (Thrombocytosis) 且可見巨大血小板",
+      explain: "骨髓增生性腫瘤導致血小板異常增生，視野中充滿大量血小板聚落。"
+    },
+    {
+      id: 16, title: "病例 #16：免疫性血小板低下紫斑症 (ITP) ＋ 乳膠過敏",
+      name: "趙佩珊", mrn: "P162934", sexAge: "女 / 38歲", dob: "1988/05/25",
+      wristband: "趙佩珊 · 1988/05/25 · MRN: P162934",
+      note: "【過敏警示：嚴重乳膠過敏！】皮膚紫斑，血小板低下，須選無乳膠手套。",
+      orderedTubes: ["lavender"],
+      contraArm: null, contraType: null, allergy: "latex", extendedPressure: true, idMismatch: false,
+      labType: "smear", smearType: "thrombocytopenia",
+      morphAnswer: "血小板數量極度稀少 (Thrombocytopenia)，視野中難尋血小板",
+      explain: "正確使用 Nitrile 手套完成採血，鏡檢確認紅血球正常但血小板嚴重缺乏。"
+    },
+    {
+      id: 17, title: "病例 #17：外用酒精嚴重過敏 (須改用無酒精消毒)",
+      name: "葉志豪", mrn: "Q173845", sexAge: "男 / 44歲", dob: "1982/03/11",
+      wristband: "葉志豪 · 1982/03/11 · MRN: Q173845",
+      note: "【過敏警示：對 75% 酒精嚴重過敏！】必須改用 2% Chlorhexidine 或優碘消毒。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: "alcohol", extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "normocytic",
+      morphAnswer: "正常血球型態，無酒精接觸性皮膚炎反應 (Normocytic normochromic)",
+      explain: "正確避開酒精過敏原並完成紫頭管採血，抹片紅血球大小與形態正常。"
+    },
+    {
+      id: 18, title: "病例 #18：右臂大面積燒燙傷 (禁抽右臂)",
+      name: "高俊宏", mrn: "R184756", sexAge: "男 / 33歲", dob: "1993/09/02",
+      wristband: "高俊宏 · 1993/09/02 · MRN: R184756",
+      note: "右前臂大面積燒燙傷敷料覆蓋，嚴禁在受損區抽血，請改抽左手臂。",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: "right", contraType: "burn", allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "smear", smearType: "normocytic",
+      morphAnswer: "正常血球型態 (Normocytic normochromic)，無異常包涵體",
+      explain: "改由左側健肢安全採血，送檢紫頭管抹片檢查無特殊血液學異常。"
+    },
+    {
+      id: 19, title: "病例 #19：腦膜炎雙球菌敗血症 (革蘭氏陰性雙球菌)",
+      name: "楊宗翰", mrn: "S195667", sexAge: "男 / 49歲", dob: "1977/12/19",
+      wristband: "楊宗翰 · 1977/12/19 · MRN: S195667",
+      note: "突發紫斑與腦膜炎病徵，需採集血培養並執行革蘭氏染色。",
+      orderedTubes: ["culture", "blue", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: false,
+      labType: "gram", bacteriaType: "g_neg_diplococci", bacteriaColor: "#f43f5e",
+      morphAnswer: "革蘭氏陰性雙球菌，形似咖啡豆狀對稱排列 (Gram-negative kidney-shaped diplococci)",
+      explain: "腦膜炎雙球菌為革蘭氏陰性雙球菌，鏡下常位於嗜中性球內部，呈腎形對稱排列。"
+    },
+    {
+      id: 20, title: "病例 #20：病人身分核對陷阱 (手圈生日與醫囑不符)",
+      name: "陳冠廷", mrn: "T206578", sexAge: "男 / 40歲", dob: "1986/07/15",
+      wristband: "陳冠廷 · 1979/02/28 · MRN: T206578",
+      note: "【病人安全考題】執行抽血前雙重辨識時，請仔細比對上方「醫囑出生年月日」與「病患手圈實際資料」是否一致！",
+      orderedTubes: ["gold", "lavender"],
+      contraArm: null, contraType: null, allergy: null, extendedPressure: false, idMismatch: true,
+      labType: "smear", smearType: "normocytic",
+      morphAnswer: "正常血球型態 (需先進行病人身分攔截通報)",
+      explain: "臨床安全核心：發現手圈出生年月日與醫囑不符時必須立即通報攔截，保障病人安全。"
+    }
+  ];
+
+  const TUBE_CATALOG = {
+    culture: { id: "culture", name: "血液培養瓶", sub: "Blood Culture", order: 1, color: "#0284c7" },
+    blue:    { id: "blue",    name: "藍頭管",     sub: "Citrate 凝血",  order: 2, color: "#3b82f6" },
+    gold:    { id: "gold",    name: "黃頭管",     sub: "SST 生化",      order: 3, color: "#eab308" },
+    green:   { id: "green",   name: "綠頭管",     sub: "Heparin 急診",  order: 4, color: "#16a34a" },
+    lavender:{ id: "lavender",name: "紫頭管(EDTA)",sub: "全血與抹片",  order: 5, color: "#7c3aed" }
+  };
+
+  const MORPHOLOGY_CHOICES_SMEAR = [
+    "可見大量原始芽細胞 (Blasts) 與特徵性奧爾小體 (Auer rods)",
+    "可見大量靶狀紅血球 (Target cells / Codocytes) 與巨紅血球 (Macrocytes)",
+    "可見大量球形紅血球 (Spherocytes) 與自發性紅血球凝集",
+    "可見明顯棘刺狀紅血球 / 鋸齒狀紅血球 (Echinocytes / Burr cells)",
+    "正常大小紅血球，分葉核嗜中性球型態正常 (Normocytic normochromic)",
+    "可見多染性紅血球 (Polychromasia) 與網狀紅血球增加",
+    "顯著的小球性低色素性紅血球 (Microcytic hypochromic)",
+    "可見鉛筆細胞 (Pencil cells / Elliptocytes) 與極度低色素性",
+    "紅血球呈現經典錢串狀排列 (Rouleaux formation，如銅幣重疊)",
+    "嗜中性球出現明顯中毒性顆粒 (Toxic granulation)、空泡與核左移",
+    "可見大量裂紅血球 (Schistocytes / Helmet cells，安全帽狀碎片)",
+    "血小板數量極度增多 (Thrombocytosis) 且可見巨大血小板",
+    "血小板數量極度稀少 (Thrombocytopenia)，視野中難尋血小板"
+  ];
+
+  const MORPHOLOGY_CHOICES_GRAM = [
+    "革蘭氏陽性球菌，呈葡萄串狀排列 (Gram-positive cocci in clusters，如金黃色葡萄球菌)",
+    "革蘭氏陰性桿菌 (Gram-negative bacilli，如大腸桿菌 Escherichia coli)",
+    "革蘭氏陽性雙球菌，呈披針形成雙排列 (Gram-positive lancet-shaped diplococci)",
+    "革蘭氏陰性細長桿菌 (Gram-negative slender bacilli，如綠膿桿菌)",
+    "革蘭氏陽性球菌，呈短鏈狀排列 (Gram-positive cocci in short chains，如腸球菌)",
+    "革蘭氏陰性雙球菌，形似咖啡豆狀對稱排列 (Gram-negative kidney-shaped diplococci)"
+  ];
+
+  let currentCase = CASES[0];
+  let state = {};
+  let tourniquetTimer = null;
+
+  function initState() {
+    if (tourniquetTimer) clearInterval(tourniquetTimer);
+    state = {
+      score: 100, logs: [], idVerified: false, handWashed: false, gloveType: null, antiseptic: null,
+      arm: "right", tourniquetOn: false, tourniquetSec: 0, tourniquetPenalized: false,
+      selectedVein: null, skinWiped: false, bevelUp: true, punctured: false, flashback: false,
+      hematoma: false, collectedTubes: [], needleRemoved: false, pressureType: null,
+      // Lab phase (Smear or Gram stain)
+      labStep: 0, smearDropped: false, smearPushed: false, smearStained: false,
+      stainFixed: false, cvDone: false, iodineDone: false, decoloredDone: false, safraninDone: false,
+      panX: 0, panY: 0, selectedMorph: null
+    };
+  }
+
+  const el = (id) => document.getElementById(id);
+
+  function notify(msg, type = "info") {
+    const bar = el("toast-bar");
+    bar.className = "max-w-7xl w-[calc(100%-32px)] mx-auto mt-3 px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-3 border ";
+    if (type === "warn") bar.className += "bg-amber-50 text-amber-900 border-amber-200";
+    else if (type === "error") bar.className += "bg-rose-50 text-rose-900 border-rose-200";
+    else if (type === "success") bar.className += "bg-emerald-50 text-emerald-900 border-emerald-200";
+    else bar.className += "bg-sky-50 text-sky-900 border-sky-200";
+    el("toast-text").textContent = msg;
+    el("live-score-badge").textContent = `目前分數：${Math.max(0, state.score)} 分`;
+  }
+
+  function addScoreLog(ok, text, penalty = 0) {
+    if (!ok && penalty > 0) state.score = Math.max(0, state.score - penalty);
+    state.logs.push({ ok, text: ok ? `✓ ${text}` : `✘ ${text} (-${penalty}分)` });
+    el("live-score-badge").textContent = `目前分數：${state.score} 分`;
+  }
+
+  function populateCaseSelector() {
+    const sel = el("case-selector");
+    sel.innerHTML = "";
+    CASES.forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.title;
+      sel.appendChild(opt);
+    });
+  }
+
+  function loadCase(caseId) {
+    currentCase = CASES.find(c => c.id === Number(caseId)) || CASES[0];
+    el("case-selector").value = currentCase.id;
+    initState();
+
+    el("phase-1-view").classList.remove("hidden");
+    el("phase-2-view").classList.add("hidden");
+    el("result-modal").classList.add("hidden");
+
+    el("step-1-pill").className = "px-4 py-1.5 rounded-full bg-teal-600 text-white shadow-sm flex items-center gap-1.5 font-semibold text-sm";
+    el("step-2-pill").className = "px-4 py-1.5 rounded-full bg-slate-200 text-slate-600 flex items-center gap-1.5 font-semibold text-sm";
+    el("step-3-pill").className = "px-4 py-1.5 rounded-full bg-slate-200 text-slate-600 flex items-center gap-1.5 font-semibold text-sm";
+
+    el("case-id-badge").textContent = `病例 #${currentCase.id} / 20`;
+    el("pt-name").textContent = currentCase.name;
+    el("pt-mrn").textContent = currentCase.mrn;
+    el("pt-sex-age").textContent = currentCase.sexAge;
+    el("pt-dob").textContent = currentCase.dob;
+    el("pt-wristband").textContent = currentCase.wristband;
+    el("pt-note").textContent = `臨床備註：${currentCase.note}`;
+
+    const tagsBox = el("ordered-tubes-tags");
+    tagsBox.innerHTML = "";
+    currentCase.orderedTubes.forEach((tid, idx) => {
+      const t = TUBE_CATALOG[tid];
+      const span = document.createElement("span");
+      span.className = "text-[11px] font-bold px-2 py-0.5 rounded text-white";
+      span.style.background = t.color;
+      span.textContent = `${idx + 1}. ${t.name}`;
+      tagsBox.appendChild(span);
+    });
+
+    ["btn-verify-ok", "btn-verify-mismatch", "btn-hand-wash", "btn-glove-latex", "btn-glove-nitrile", "btn-antiseptic-alc", "btn-antiseptic-chg", "btn-wipe-skin"].forEach(id => {
+      el(id).classList.remove("bg-teal-50", "border-teal-600", "text-teal-800");
+    });
+
+    setArm("right", true);
+    el("btn-tourniquet-on").disabled = false;
+    el("btn-tourniquet-off").disabled = true;
+    el("hud-tourniquet").textContent = "止血帶：未綁紮 (0秒)";
+    el("hud-tourniquet").className = "bg-slate-900/85 text-white px-2.5 py-1 rounded text-xs font-semibold";
+    el("hud-vein").textContent = "選定血管：尚未觸診選定";
+    el("hud-vein").className = "bg-slate-900/85 text-white px-2.5 py-1 rounded text-xs font-semibold";
+
+    el("needle-angle").value = 20;
+    el("angle-val").textContent = "20°";
+    state.bevelUp = true;
+    el("btn-puncture").disabled = false;
+
+    el("svg-disinfect-zone").setAttribute("opacity", "0");
+    el("svg-tourniquet").classList.add("hidden");
+    el("svg-needle").classList.add("hidden");
+    el("svg-flashback").classList.add("hidden");
+    el("svg-hematoma").classList.add("hidden");
+    el("svg-gauze").classList.add("hidden");
+
+    renderTubesRack();
+    el("btn-remove-needle-std").disabled = true;
+    el("btn-remove-needle-ext").disabled = true;
+    el("btn-go-next-lab").disabled = true;
+
+    setupLabBenchUI();
+    notify("請先核對病患手圈與醫囑資料，再進行無菌準備與手臂評估。", "info");
+  }
+
+  function setArm(side, silent = false) {
+    state.arm = side;
+    el("btn-arm-right").className = `px-3 py-1 rounded-lg border font-bold text-xs ${side === 'right' ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700'}`;
+    el("btn-arm-left").className = `px-3 py-1 rounded-lg border font-bold text-xs ${side === 'left' ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700'}`;
+    el("hud-arm-status").textContent = `目前檢視：${side === 'right' ? '右手臂' : '左手臂'}`;
+
+    ["svg-fistula", "svg-iv-line", "svg-lymphedema", "svg-burn"].forEach(id => el(id).classList.add("hidden"));
+
+    if (currentCase.contraArm === side) {
+      el("hud-arm-status").className = "bg-rose-600 text-white px-2.5 py-1 rounded text-xs font-semibold";
+      el("hud-arm-status").textContent += " (⚠ 禁忌肢體)";
+      if (currentCase.contraType === "fistula") el("svg-fistula").classList.remove("hidden");
+      if (currentCase.contraType === "iv") el("svg-iv-line").classList.remove("hidden");
+      if (currentCase.contraType === "lymphedema") el("svg-lymphedema").classList.remove("hidden");
+      if (currentCase.contraType === "burn") el("svg-burn").classList.remove("hidden");
+      if (!silent) notify("警告：此側手臂為採血禁忌肢體，請切換至對側手臂！", "error");
+    } else {
+      el("hud-arm-status").className = "bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-semibold";
+      if (!silent) notify(`已切換至${side === 'right' ? '右手臂' : '左手臂'}，可進行止血帶綁紮與血管觸診。`, "info");
+    }
+  }
+
+  function renderTubesRack() {
+    const rack = el("tubes-rack");
+    rack.innerHTML = "";
+    currentCase.orderedTubes.forEach(tubeId => {
+      const tube = TUBE_CATALOG[tubeId];
+      const isCollected = state.collectedTubes.includes(tubeId);
+      const div = document.createElement("div");
+      div.className = `border-2 rounded-xl p-2.5 text-center bg-white cursor-pointer transition ${isCollected ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-300 hover:border-teal-500'} ${!state.flashback || state.needleRemoved ? 'opacity-40 cursor-not-allowed' : ''}`;
+      div.innerHTML = `
+        <div class="w-7 h-3 mx-auto rounded-t" style="background:${tube.color};"></div>
+        <div class="w-6 h-14 mx-auto rounded-b border-2 border-slate-500 bg-slate-50 relative overflow-hidden mb-1.5">
+          <div class="absolute bottom-0 left-0 right-0 bg-rose-700 transition-all duration-500" style="height:${isCollected ? '75%' : '0%'}"></div>
+        </div>
+        <div class="text-[11px] font-bold text-slate-800">${tube.name}</div>
+        <div class="text-[9px] text-slate-500">${tube.sub}</div>
+      `;
+      div.addEventListener("click", () => handleTubeCollect(tubeId));
+      rack.appendChild(div);
+    });
+  }
+
+  // Phase 1 Listeners
+  el("btn-verify-ok").addEventListener("click", () => {
+    if (state.idVerified) return;
+    if (currentCase.idMismatch) {
+      addScoreLog(false, "未發現病患手圈出生年月日與醫囑不符（身分核對疏失）", 20);
+      notify("錯誤！請仔細比對「醫囑出生年月日」與「病患手圈實際資料」，兩者並不相符！", "error");
+      return;
+    }
+    state.idVerified = true;
+    el("btn-verify-ok").className = "flex-1 py-1.5 px-3 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    addScoreLog(true, "完成病人雙重辨識（姓名與出生年月日相符）");
+    notify("身分核對無誤！請繼續執行手部消毒、穿戴手套與選擇消毒液。", "success");
+  });
+
+  el("btn-verify-mismatch").addEventListener("click", () => {
+    if (state.idVerified) return;
+    if (!currentCase.idMismatch) {
+      notify("本病患手圈與醫囑資料完全相符，請點選「核對身分無誤」。", "warn");
+      return;
+    }
+    state.idVerified = true;
+    el("btn-verify-mismatch").className = "flex-1 py-1.5 px-3 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    addScoreLog(true, "成功攔截病人身分不符陷阱（手圈生日與醫囑不符）並通報修正");
+    notify("太棒了！您成功攔截了一起病人身分不符事件，現在可繼續操作。", "success");
+  });
+
+  el("btn-hand-wash").addEventListener("click", () => {
+    state.handWashed = true;
+    el("btn-hand-wash").className = "flex-1 py-1.5 px-3 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    addScoreLog(true, "執行手部衛生消毒");
+    notify("已完成手部衛生，請選擇適合病患的手套材質。", "info");
+  });
+
+  el("btn-glove-latex").addEventListener("click", () => {
+    if (currentCase.allergy === "latex") {
+      addScoreLog(false, "病患有嚴重乳膠過敏史，卻誤選一般乳膠手套", 15);
+      notify("危險！病歷備註顯示「嚴重乳膠過敏」，請改選「無乳膠 Nitrile 手套」！", "error");
+      return;
+    }
+    state.gloveType = "latex";
+    el("btn-glove-latex").className = "flex-1 py-1.5 px-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    el("btn-glove-nitrile").className = "flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition";
+    addScoreLog(true, "穿戴一般乳膠檢驗手套");
+    notify("已戴上乳膠手套。", "info");
+  });
+
+  el("btn-glove-nitrile").addEventListener("click", () => {
+    state.gloveType = "nitrile";
+    el("btn-glove-nitrile").className = "flex-1 py-1.5 px-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    el("btn-glove-latex").className = "flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition";
+    addScoreLog(true, currentCase.allergy === "latex" ? "針對乳膠過敏病患正確選用無乳膠 Nitrile 手套" : "穿戴無乳膠 Nitrile 手套");
+    notify("已戴上無乳膠 Nitrile 手套。", "success");
+  });
+
+  el("btn-antiseptic-alc").addEventListener("click", () => {
+    if (currentCase.allergy === "alcohol") {
+      addScoreLog(false, "病患對外用酒精過敏，卻誤選 75% 酒精棉片", 15);
+      notify("警告！病患對外用酒精嚴重過敏，請改選「2% Chlorhexidine」！", "error");
+      return;
+    }
+    state.antiseptic = "alcohol";
+    el("btn-antiseptic-alc").className = "flex-1 py-1.5 px-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    el("btn-antiseptic-chg").className = "flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition";
+    addScoreLog(true, "選用 75% 酒精棉片進行皮膚消毒");
+    notify("已備妥 75% 酒精棉片。", "info");
+  });
+
+  el("btn-antiseptic-chg").addEventListener("click", () => {
+    state.antiseptic = "chg";
+    el("btn-antiseptic-chg").className = "flex-1 py-1.5 px-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 font-bold transition";
+    el("btn-antiseptic-alc").className = "flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold transition";
+    addScoreLog(true, "選用 2% Chlorhexidine 皮膚消毒液");
+    notify("已備妥 2% Chlorhexidine 消毒液。", "success");
+  });
+
+  el("btn-arm-right").addEventListener("click", () => { if (!state.punctured) setArm("right"); });
+  el("btn-arm-left").addEventListener("click", () => { if (!state.punctured) setArm("left"); });
+
+  el("btn-tourniquet-on").addEventListener("click", () => {
+    if (currentCase.contraArm === state.arm) {
+      addScoreLog(false, "嘗試在禁忌肢體綁止血帶", 15);
+      notify("嚴禁在禁忌側手臂綁止血帶！請先切換至對側健康手臂。", "error");
+      return;
+    }
+    state.tourniquetOn = true;
+    state.tourniquetSec = 0;
+    el("svg-tourniquet").classList.remove("hidden");
+    el("btn-tourniquet-on").disabled = true;
+    el("btn-tourniquet-off").disabled = false;
+    notify("已綁上止血帶，請點擊手臂上的血管進行觸診。", "info");
+
+    tourniquetTimer = setInterval(() => {
+      state.tourniquetSec++;
+      el("hud-tourniquet").textContent = `止血帶：已綁紮 (${state.tourniquetSec}秒)`;
+      if (state.tourniquetSec > 60) {
+        el("hud-tourniquet").className = "bg-rose-600 text-white px-2.5 py-1 rounded text-xs font-semibold";
+        if (!state.tourniquetPenalized) {
+          state.tourniquetPenalized = true;
+          addScoreLog(false, "止血帶綁紮超過 60 秒，易造成血液濃縮", 10);
+          notify("警告：止血帶已綁紮超過 60 秒！", "warn");
+        }
+      }
+    }, 1000);
+  });
+
+  el("btn-tourniquet-off").addEventListener("click", () => {
+    state.tourniquetOn = false;
+    if (tourniquetTimer) clearInterval(tourniquetTimer);
+    el("svg-tourniquet").classList.add("hidden");
+    el("btn-tourniquet-on").disabled = false;
+    el("btn-tourniquet-off").disabled = true;
+    el("hud-tourniquet").textContent = "止血帶：已鬆開";
+    el("hud-tourniquet").className = "bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-semibold";
+    notify("已鬆開止血帶。", "success");
+  });
+
+  const veinInfo = {
+    median: { name: "正中肘靜脈 (Median Cubital)", desc: "首選採血血管！管徑粗大且位置表淺。" },
+    cephalic: { name: "頭靜脈 (Cephalic)", desc: "第二選擇靜脈，位於外側。" },
+    basilic: { name: "貴要靜脈 (Basilic)", desc: "第三選擇靜脈，位於內側。" }
+  };
+
+  ["median", "cephalic", "basilic"].forEach(vKey => {
+    el(`vein-${vKey}`).addEventListener("click", () => {
+      if (state.punctured) return;
+      if (state.skinWiped) {
+        addScoreLog(false, "皮膚消毒後再次用手觸碰穿刺部位（無菌區污染）", 10);
+        state.skinWiped = false;
+        el("svg-disinfect-zone").setAttribute("opacity", "0");
+        notify("無菌技術錯誤！消毒後不可再直接觸診穿刺點，請重新消毒！", "error");
+        return;
+      }
+      state.selectedVein = vKey;
+      el("hud-vein").textContent = `選定血管：${veinInfo[vKey].name}`;
+      el("hud-vein").className = "bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-semibold";
+      notify(`觸診回饋 — ${veinInfo[vKey].name}：${veinInfo[vKey].desc}`, "info");
+    });
+  });
+
+  el("btn-wipe-skin").addEventListener("click", () => {
+    if (!state.antiseptic) { notify("請先在左側步驟一選擇皮膚消毒液！", "warn"); return; }
+    if (!state.selectedVein) { notify("建議先觸診選定穿刺血管後再進行消毒。", "warn"); return; }
+    state.skinWiped = true;
+    el("svg-disinfect-zone").setAttribute("opacity", "1");
+    addScoreLog(true, "由內向外螺旋狀消毒穿刺部位並待其自然風乾");
+    notify("已完成環狀消毒並風乾，可執行穿刺。", "success");
+  });
+
+  el("needle-angle").addEventListener("input", (e) => { el("angle-val").textContent = `${e.target.value}°`; });
+  el("btn-bevel-up").addEventListener("click", () => {
+    state.bevelUp = !state.bevelUp;
+    el("btn-bevel-up").className = `flex-1 py-1.5 px-2 rounded-lg border font-bold transition ${state.bevelUp ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700'}`;
+  });
+
+  el("btn-puncture").addEventListener("click", () => {
+    if (state.punctured) return;
+    if (!state.idVerified) { notify("請先完成病人雙重辨識！", "error"); return; }
+    if (currentCase.contraArm === state.arm) {
+      addScoreLog(false, "在禁忌肢體執行靜脈穿刺", 25);
+      notify("嚴重錯誤！不可在禁忌側手臂穿刺！", "error");
+      return;
+    }
+    if (!state.handWashed || !state.gloveType) { notify("請先完成手部衛生並穿戴手套！", "error"); return; }
+    if (!state.tourniquetOn) { notify("請先綁上止血帶！", "warn"); return; }
+    if (!state.selectedVein) { notify("請先點擊手臂上的靜脈進行觸診定位！", "warn"); return; }
+    if (!state.skinWiped) { notify("請先消毒穿刺部位！", "error"); return; }
+
+    const angle = Number(el("needle-angle").value);
+    if (angle > 35) {
+      state.hematoma = true;
+      el("svg-hematoma").classList.remove("hidden");
+      addScoreLog(false, `進針角度過陡 (${angle}°) 引發皮下血腫`, 15);
+      notify(`進針角度過陡 (${angle}°) 引發皮下血腫！`, "error");
+      return;
+    }
+    if (angle < 12) {
+      addScoreLog(false, `進針角度過平 (${angle}°) 未進入血管腔`, 5);
+      notify(`進針角度過平 (${angle}°) 未能進入靜脈腔。`, "warn");
+      return;
+    }
+
+    state.punctured = true;
+    state.flashback = true;
+    el("svg-hematoma").classList.add("hidden");
+    el("svg-needle").classList.remove("hidden");
+    el("svg-flashback").classList.remove("hidden");
+    el("btn-puncture").disabled = true;
+
+    addScoreLog(true, `成功穿刺 ${veinInfo[state.selectedVein].name}，見回血`);
+    notify("穿刺成功！針管見回血，請依 CLSI 順序採集採血管。", "success");
+    renderTubesRack();
+  });
+
+  function handleTubeCollect(tubeId) {
+    if (!state.flashback || state.needleRemoved) return;
+    if (state.collectedTubes.includes(tubeId)) return;
+
+    const ordered = currentCase.orderedTubes;
+    const expectedTubeId = ordered[state.collectedTubes.length];
+    if (tubeId !== expectedTubeId) {
+      addScoreLog(false, `採血順序錯誤！應先抽「${TUBE_CATALOG[expectedTubeId].name}」`, 15);
+      notify(`CLSI 採血順序錯誤！本順位應先採集「${TUBE_CATALOG[expectedTubeId].name}」！`, "error");
+      return;
+    }
+
+    state.collectedTubes.push(tubeId);
+    addScoreLog(true, `依序採集第 ${state.collectedTubes.length} 管：${TUBE_CATALOG[tubeId].name}`);
+    renderTubesRack();
+
+    if (state.collectedTubes.length === ordered.length) {
+      el("btn-remove-needle-std").disabled = false;
+      el("btn-remove-needle-ext").disabled = false;
+      notify("所有檢體採集完成！請先鬆開止血帶，再拔針加壓止血。", "success");
+    }
+  }
+
+  function handleNeedleRemoval(mode) {
+    if (state.needleRemoved) return;
+    if (state.tourniquetOn) {
+      addScoreLog(false, "未先鬆開止血帶即拔針", 15);
+      notify("危險！拔針前必須先點擊「鬆開止血帶」！", "error");
+      return;
+    }
+    state.needleRemoved = true;
+    el("svg-needle").classList.add("hidden");
+    el("svg-gauze").classList.remove("hidden");
+    el("btn-remove-needle-std").disabled = true;
+    el("btn-remove-needle-ext").disabled = true;
+    el("btn-go-next-lab").disabled = false;
+    renderTubesRack();
+
+    addScoreLog(true, "安全拔針並完成加壓止血");
+    notify("抽血完成！請點擊「進行檢驗站分析」。", "success");
+  }
+
+  el("btn-remove-needle-std").addEventListener("click", () => handleNeedleRemoval("std"));
+  el("btn-remove-needle-ext").addEventListener("click", () => handleNeedleRemoval("ext"));
+
+  // ==========================================
+  // PHASE 2: LABORATORY WORKSTATION (SMEAR OR GRAM STAIN)
+  // ==========================================
+  function setupLabBenchUI() {
+    const isSmear = currentCase.labType === "smear";
+    el("lab-bench-title").textContent = isSmear ? "🩸 血液抹片製作台 (Blood Smear Preparation)" : "🧪 微生物實驗室：4步驟革蘭氏染色 (Gram Staining)";
+    el("lab-bench-desc").textContent = isSmear ? 
+      "自紫頭管 (EDTA) 取一滴血置於載玻片，以推片呈 30°–45° 均勻推開，形成完美羽狀尾端與劉氏染色。" :
+      "依序執行：1. 火焰固定 ➔ 2. 結晶紫 ➔ 3. 碘液媒染 ➔ 4. 酒精脫色 ➔ 5. 番紅複染。";
+
+    el("smear-controls").classList.toggle("hidden", !isSmear);
+    el("gram-controls").classList.toggle("hidden", isSmear);
+
+    const optBox = el("morph-options");
+    optBox.innerHTML = "";
+    state.selectedMorph = null;
+    const choices = isSmear ? MORPHOLOGY_CHOICES_SMEAR : MORPHOLOGY_CHOICES_GRAM;
+    choices.forEach(choice => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "w-full text-left p-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold transition";
+      btn.textContent = choice;
+      btn.addEventListener("click", () => {
+        state.selectedMorph = choice;
+        document.querySelectorAll("#morph-options button").forEach(b => b.className = "w-full text-left p-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold transition");
+        btn.className = "w-full text-left p-2 rounded border border-teal-600 bg-teal-50 text-teal-900 text-xs font-bold transition shadow-sm";
+        if (isSmear ? state.smearStained : state.safraninDone) el("btn-submit-report").disabled = false;
+      });
+      optBox.appendChild(btn);
+    });
+    updateLabPreview();
+  }
+
+  el("btn-go-next-lab").addEventListener("click", () => {
+    el("phase-1-view").classList.add("hidden");
+    el("phase-2-view").classList.remove("hidden");
+    el("step-1-pill").className = "px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1.5 font-semibold text-sm";
+    el("step-2-pill").className = "px-4 py-1.5 rounded-full bg-teal-600 text-white shadow-sm flex items-center gap-1.5 font-semibold text-sm";
+    setupLabBenchUI();
+    drawMicroscopeCanvas();
+    notify(currentCase.labType === "smear" ? "已進入血液抹片製作台：請自紫頭管滴取血滴。" : "已進入微生物實驗室：請執行火焰固定。", "info");
+  });
+
+  function updateLabPreview() {
+    const isSmear = currentCase.labType === "smear";
+    const prev = el("slide-preview");
+    if (isSmear) {
+      if (!state.smearDropped) { prev.className = "h-10 rounded bg-slate-800 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "尚未滴血製備"; }
+      else if (!state.smearPushed) { prev.className = "h-10 rounded bg-rose-200 flex items-center justify-center text-xs font-bold text-rose-900"; prev.textContent = "血滴已置於玻片"; }
+      else if (!state.smearStained) { prev.className = "h-10 rounded bg-slate-300 flex items-center justify-center text-xs font-bold text-slate-800"; prev.textContent = "楔形抹片（未染色）"; }
+      else { prev.className = "h-10 rounded bg-purple-700 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "劉氏染色完成"; }
+    } else {
+      if (!state.stainFixed) { prev.className = "h-10 rounded bg-slate-800 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "未固定抹片"; }
+      else if (!state.cvDone) { prev.className = "h-10 rounded bg-blue-600 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "結晶紫染色"; }
+      else if (!state.iodineDone) { prev.className = "h-10 rounded bg-blue-900 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "碘液媒染"; }
+      else if (!state.decoloredDone) { prev.className = "h-10 rounded bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-900"; prev.textContent = "酒精脫色處理"; }
+      else { prev.className = "h-10 rounded bg-emerald-600 flex items-center justify-center text-xs font-bold text-white"; prev.textContent = "番紅複染完成"; }
+    }
+    drawMicroscopeCanvas();
+  }
+
+  // Smear steps
+  el("btn-smear-drop").addEventListener("click", () => {
+    state.smearDropped = true;
+    el("btn-smear-drop").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-smear-push").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-smear-push").disabled = false;
+    addScoreLog(true, "自 EDTA 紫頭管吸取全血置於載玻片右端");
+    updateLabPreview();
+    notify("血滴置放完成！請進行步驟 2：推片作業。", "success");
+  });
+
+  el("btn-smear-push").addEventListener("click", () => {
+    state.smearPushed = true;
+    el("btn-smear-push").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-smear-stain").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-smear-stain").disabled = false;
+    addScoreLog(true, "以推片平穩呈 30°–45° 推開，形成完美羽狀尾端");
+    updateLabPreview();
+    notify("推片完成！請進行步驟 3：劉氏染色。", "success");
+  });
+
+  el("btn-smear-stain").addEventListener("click", () => {
+    state.smearStained = true;
+    el("btn-smear-stain").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    if (state.selectedMorph) el("btn-submit-report").disabled = false;
+    addScoreLog(true, "完成甲液固定與乙液劉氏染色");
+    updateLabPreview();
+    notify("血液抹片染色完成！請透過油鏡觀察異常血球型態並答題。", "success");
+  });
+
+  // Gram stain steps
+  el("btn-stain-fix").addEventListener("click", () => {
+    state.stainFixed = true;
+    el("btn-stain-fix").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-stain-cv").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-stain-cv").disabled = false;
+    addScoreLog(true, "正確執行火焰固定 (Heat Fixation)");
+    updateLabPreview();
+    notify("固定完成！請進行步驟 2：結晶紫染色。", "success");
+  });
+
+  el("btn-stain-cv").addEventListener("click", () => {
+    state.cvDone = true;
+    el("btn-stain-cv").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-stain-iodine").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-stain-iodine").disabled = false;
+    addScoreLog(true, "滴加結晶紫染劑初染");
+    updateLabPreview();
+    notify("結晶紫染色完成！請進行步驟 3：碘液媒染。", "success");
+  });
+
+  el("btn-stain-iodine").addEventListener("click", () => {
+    state.iodineDone = true;
+    el("btn-stain-iodine").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-stain-decolor").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-stain-decolor").disabled = false;
+    addScoreLog(true, "滴加碘液媒染");
+    updateLabPreview();
+    notify("媒染完成！請進行步驟 4：酒精脫色。", "success");
+  });
+
+  el("btn-stain-decolor").addEventListener("click", () => {
+    state.decoloredDone = true;
+    el("btn-stain-decolor").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    el("btn-stain-safranin").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition";
+    el("btn-stain-safranin").disabled = false;
+    addScoreLog(true, "精準控制 95% 酒精脫色");
+    updateLabPreview();
+    notify("脫色完成！請進行步驟 5：番紅複染。", "success");
+  });
+
+  el("btn-stain-safranin").addEventListener("click", () => {
+    state.safraninDone = true;
+    el("btn-stain-safranin").className = "w-full text-left p-2.5 rounded-lg bg-teal-600 text-white text-xs font-bold transition";
+    if (state.selectedMorph) el("btn-submit-report").disabled = false;
+    addScoreLog(true, "完成番紅複染");
+    updateLabPreview();
+    notify("革蘭氏染色全流程完成！請透過油鏡觀察細菌型態並答題。", "success");
+  });
+
+  // Microscope Canvas Rendering
+  const canvas = el("microscope-canvas");
+  const ctx = canvas.getContext("2d");
+
+  function drawMicroscopeCanvas() {
+    ctx.fillStyle = "#020617";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const isSmear = currentCase.labType === "smear";
+    if (isSmear && !state.smearStained) return;
+    if (!isSmear && !state.safraninDone) return;
+
+    ctx.save();
+    ctx.translate(canvas.width / 2 + state.panX * 0.5, canvas.height / 2 + state.panY * 0.5);
+
+    // Background slide grid
+    ctx.strokeStyle = "rgba(255,255,255,0.03)";
+    ctx.lineWidth = 1;
+    for (let i = -200; i < 200; i += 30) {
+      ctx.beginPath(); ctx.moveTo(i, -200); ctx.lineTo(i, 200); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-200, i); ctx.lineTo(200, i); ctx.stroke();
+    }
+
+    if (isSmear) {
+      const sType = currentCase.smearType;
+      for (let i = -130; i <= 130; i += 22) {
+        for (let j = -130; j <= 130; j += 22) {
+          drawRBC(i + ((i*3)%5), j + ((j*2)%4), sType);
+        }
+      }
+      if (sType === "aml_auer_rods") drawWBCWithAuerRods(15, -10);
+      else if (sType === "target_cells") { drawTargetCell(35, 25); drawTargetCell(-40, -35); }
+      else if (sType === "spherocytes") drawSpherocytesCluster(0, 0);
+      else if (sType === "echinocytes") drawEchinocyte(20, -20);
+      else if (sType === "rouleaux") drawRouleauxStack(0, 0);
+      else if (sType === "toxic_granulation") drawToxicNeutrophil(0, 0);
+      else if (sType === "schistocytes") drawSchistocytes(-25, 20);
+      else drawNormalNeutrophil(10, 10);
+    } else {
+      // Bacteria Gram Stain
+      const bType = currentCase.bacteriaType;
+      const color = currentCase.bacteriaColor;
+      ctx.fillStyle = "rgba(148, 163, 184, 0.15)";
+      ctx.beginPath(); ctx.arc(-50, -30, 20, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(60, 40, 22, 0, Math.PI*2); ctx.fill();
+
+      ctx.fillStyle = color;
+      if (bType === "g_pos_cocci_clusters") {
+        for (let i = -100; i <= 100; i += 25) {
+          for (let j = -100; j <= 100; j += 25) {
+            drawCluster(i, j, color);
+          }
+        }
+      } else if (bType === "g_neg_rods" || bType === "g_neg_slim_rods") {
+        for (let i = -110; i <= 110; i += 30) {
+          for (let j = -110; j <= 110; j += 30) {
+            drawRod(i, j, color, 10, 4);
+          }
+        }
+      } else if (bType === "g_pos_diplococci") {
+        for (let i = -100; i <= 100; i += 32) {
+          for (let j = -100; j <= 100; j += 32) {
+            drawDiplococci(i, j, color);
+          }
+        }
+      } else if (bType === "g_pos_cocci_chains") {
+        for (let i = -100; i <= 100; i += 40) {
+          drawChain(i, -40, color, 7);
+          drawChain(i+15, 30, color, 6);
+        }
+      } else if (bType === "g_neg_diplococci") {
+        for (let i = -100; i <= 100; i += 32) {
+          for (let j = -100; j <= 100; j += 32) {
+            drawKidneyDiplococci(i, j, color);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawRBC(x, y, type) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#f43f5e";
+    ctx.strokeStyle = "#881337";
+    ctx.lineWidth = 0.8;
+    if (type === "target_cells" && (x + y) % 3 === 0) {
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#020617"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI*2); ctx.fill();
+    } else if (type === "echinocytes") {
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 1.2;
+      for (let a = 0; a < Math.PI*2; a += Math.PI/4) {
+        ctx.beginPath(); ctx.moveTo(Math.cos(a)*7, Math.sin(a)*7); ctx.lineTo(Math.cos(a)*11, Math.sin(a)*11); ctx.stroke();
+      }
+    } else if (type === "schistocytes" && (x + y) % 4 === 0) {
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath(); ctx.moveTo(-5, -5); ctx.lineTo(6, -2); ctx.lineTo(2, 6); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(2,6,23,0.35)"; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawTargetCell(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#020617"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  function drawSpherocytesCluster(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#e11d48";
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.arc((i-1.5)*7, (i%2)*5, 6.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawEchinocyte(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 1.2;
+    for (let a = 0; a < Math.PI*2; a += Math.PI/4) {
+      ctx.beginPath(); ctx.moveTo(Math.cos(a)*7, Math.sin(a)*7); ctx.lineTo(Math.cos(a)*12, Math.sin(a)*12); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawRouleauxStack(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#f43f5e";
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.ellipse(i * 5, 0, 3.5, 8.5, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawSchistocytes(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#e11d48";
+    ctx.beginPath(); ctx.moveTo(-7, -4); ctx.lineTo(7, -2); ctx.lineTo(3, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  function drawNormalNeutrophil(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "rgba(168, 85, 247, 0.3)"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#7e22ce";
+    ctx.beginPath(); ctx.arc(-5, -3, 5.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(5, -3, 5.5, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  function drawWBCWithAuerRods(x, y) {
+    drawNormalNeutrophil(x, y);
+    ctx.save(); ctx.translate(x, y);
+    ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-3, 2); ctx.lineTo(7, 8); ctx.stroke();
+    ctx.restore();
+  }
+  function drawToxicNeutrophil(x, y) {
+    drawNormalNeutrophil(x, y);
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "#000";
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.arc((i%3)*4 - 4, (Math.floor(i/3))*4 - 4, 1.2, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Bacteria helpers
+  function drawCluster(x, y, color) {
+    ctx.fillStyle = color;
+    [[0,0], [5,3], [-4,5], [3,-5], [-5,-3]].forEach(off => {
+      ctx.beginPath(); ctx.arc(x + off[0], y + off[1], 3, 0, Math.PI*2); ctx.fill();
+    });
+  }
+  function drawRod(x, y, color, w, h) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x, y, w, h, Math.PI/4, 0, Math.PI*2); ctx.fill();
+  }
+  function drawDiplococci(x, y, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x - 3.5, y, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 3.5, y, 3.5, 0, Math.PI*2); ctx.fill();
+  }
+  function drawKidneyDiplococci(x, y, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x - 3.5, y, 4, 2.5, 0.4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 3.5, y, 4, 2.5, -0.4, 0, Math.PI*2); ctx.fill();
+  }
+  function drawChain(x, y, color, count) {
+    ctx.fillStyle = color;
+    for (let c = 0; c < count; c++) {
+      ctx.beginPath(); ctx.arc(x + c * 6, y + Math.sin(c)*4, 3, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  // Dragging scope viewport
+  let isDraggingScope = false, lastMouseX = 0, lastMouseY = 0;
+  el("scope-viewport").addEventListener("mousedown", (e) => {
+    isDraggingScope = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!isDraggingScope) return;
+    state.panX += (e.clientX - lastMouseX) * 0.8;
+    state.panY += (e.clientY - lastMouseY) * 0.8;
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+    drawMicroscopeCanvas();
+  });
+  window.addEventListener("mouseup", () => { isDraggingScope = false; });
+
+  // Submit Report
+  el("btn-submit-report").addEventListener("click", () => {
+    if (!state.selectedMorph) return;
+
+    el("step-2-pill").className = "px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1.5 font-semibold text-sm";
+    el("step-3-pill").className = "px-4 py-1.5 rounded-full bg-teal-600 text-white shadow-sm flex items-center gap-1.5 font-semibold text-sm";
+
+    el("final-score-num").textContent = state.score;
+    el("final-case-subtitle").textContent = `${currentCase.title} · 病患：${currentCase.name}`;
+    el("final-explanation").textContent = currentCase.explain;
+
+    const titleEl = el("final-grade-title");
+    if (state.score >= 90) { titleEl.textContent = "🏆 臨床表現卓越！符合 OSCE 標準"; titleEl.className = "text-center font-bold text-lg text-emerald-700 mb-1"; }
+    else if (state.score >= 75) { titleEl.textContent = "✅ 合格通過！部分細節可再精進"; titleEl.className = "text-center font-bold text-lg text-teal-700 mb-1"; }
+    else { titleEl.textContent = "⚠ 需加強練習！請檢視下方扣分項目"; titleEl.className = "text-center font-bold text-lg text-rose-700 mb-1"; }
+
+    const logUl = el("final-log-list");
+    logUl.innerHTML = "";
+    state.logs.forEach(item => {
+      const li = document.createElement("li");
+      li.className = item.ok ? "p-2 rounded bg-emerald-50 text-emerald-900 font-medium" : "p-2 rounded bg-rose-50 text-rose-900 font-medium";
+      li.textContent = item.text;
+      logUl.appendChild(li);
+    });
+
+    el("result-modal").classList.remove("hidden");
+  });
+
+  el("case-selector").addEventListener("change", (e) => loadCase(e.target.value));
+  el("btn-reset-case").addEventListener("click", () => loadCase(currentCase.id));
+  el("btn-modal-retry").addEventListener("click", () => loadCase(currentCase.id));
+  el("btn-random-case").addEventListener("click", () => {
+    const others = CASES.filter(c => c.id !== currentCase.id);
+    const pick = others[Math.floor(Math.random() * others.length)];
+    loadCase(pick.id);
+  });
+  el("btn-modal-next").addEventListener("click", () => {
+    const nextId = currentCase.id >= CASES.length ? 1 : currentCase.id + 1;
+    loadCase(nextId);
+  });
+
+  populateCaseSelector();
+  loadCase(1);
+});
+</script>
+</body>
+</html>
